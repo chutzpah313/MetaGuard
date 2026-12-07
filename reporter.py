@@ -1,16 +1,15 @@
-
-from pathlib import Path
 from datetime import datetime
 from html import escape
 
+from config import OUTPUT_DIR
+
 
 def generate_html_report(metadata, findings, risk_result):
-    output_dir = Path("output")
-    output_dir.mkdir(exist_ok=True)
+    OUTPUT_DIR.mkdir(exist_ok=True)
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     file_name = f"metaguard_report_{timestamp}.html"
-    report_path = output_dir / file_name
+    report_path = OUTPUT_DIR / file_name
 
     score = risk_result["score"]
     level = risk_result["level"]

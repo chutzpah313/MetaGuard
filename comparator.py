@@ -1,4 +1,3 @@
-
 def compare_metadata(original, modified):
     if original.get("Format") != modified.get("Format"):
         raise ValueError(
