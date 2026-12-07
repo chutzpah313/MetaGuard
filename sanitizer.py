@@ -1,61 +1,72 @@
-
-from pathlib import Path
-from PIL import Image
 from datetime import datetime
-from pypdf import PdfReader, PdfWriter
+from pathlib import Path
+
 from docx import Document
+from PIL import Image
+from pypdf import PdfReader, PdfWriter
+
+from config import IMAGE_EXTENSIONS, OUTPUT_DIR
+
+
+def _clean_output_path(file_path):
+    OUTPUT_DIR.mkdir(exist_ok=True)
+    output_path = OUTPUT_DIR / f"{file_path.stem}_clean{file_path.suffix}"
+
+    if output_path.exists():
+        raise FileExistsError(
+            f"{output_path.name} already exists in output/. "
+            "Move or rename it before sanitizing again."
+        )
+
+    return output_path
 
 
 def sanitize_image(file_path):
     file_path = Path(file_path)
-
-    output_dir = Path("output")
-    output_dir.mkdir(exist_ok=True)
-
-    output_path = output_dir / (
-        file_path.stem + "_clean" + file_path.suffix
-    )
+    output_path = _clean_output_path(file_path)
 
     with Image.open(file_path) as image:
         image.load()
 
-        # Rebuild a new image using pixel data only
-        clean_image = Image.new(image.mode, image.size)
-        clean_image.putdata(list(image.getdata()))
+        # Rebuild the image from raw pixel data only. EXIF, GPS and
+        # PNG text chunks live outside the pixels, so they are left behind.
+        clean_image = Image.frombytes(image.mode, image.size, image.tobytes())
 
-        clean_image.save(output_path)
+        save_options = {}
+
+        # Palette images store their colours separately from the pixels.
+        # Without copying the palette the cleaned copy comes out as noise.
+        if image.mode == "P":
+            clean_image.putpalette(image.getpalette())
+            if "transparency" in image.info:
+                save_options["transparency"] = image.info["transparency"]
+
+        # Pillow defaults to JPEG quality 75, which visibly degrades photos.
+        if image.format == "JPEG":
+            save_options["quality"] = 95
+
+        clean_image.save(output_path, format=image.format, **save_options)
 
     return output_path
 
 
 def sanitize_pdf(file_path):
     file_path = Path(file_path)
-
-    output_dir = Path("output")
-    output_dir.mkdir(exist_ok=True)
-
-    output_path = output_dir / (
-        file_path.stem + "_clean.pdf"
-    )
-
-    if output_path.exists():
-        raise FileExistsError(
-            "Cleaned PDF already exists. "
-            "Move or rename it before sanitizing again."
-        )
+    output_path = _clean_output_path(file_path)
 
     reader = PdfReader(file_path)
 
     if reader.is_encrypted:
-        raise ValueError(
-            "Encrypted PDFs are not supported."
-        )
+        raise ValueError("Encrypted PDFs are not supported.")
 
     writer = PdfWriter()
 
-    # Copy pages without copying the source
-    # document-level metadata dictionary
+    # Copy pages without the source document-level metadata dictionary
     writer.append_pages_from_reader(reader)
+
+    # pypdf stamps its own /Producer field on new files. Drop it so the
+    # cleaned copy does not reveal which tool produced it.
+    writer.metadata = None
 
     writer.write(output_path)
 
@@ -64,19 +75,7 @@ def sanitize_pdf(file_path):
 
 def sanitize_docx(file_path):
     file_path = Path(file_path)
-
-    output_dir = Path("output")
-    output_dir.mkdir(exist_ok=True)
-
-    output_path = output_dir / (
-        file_path.stem + "_clean.docx"
-    )
-
-    if output_path.exists():
-        raise FileExistsError(
-            "Cleaned DOCX already exists. "
-            "Move or rename it before sanitizing again."
-        )
+    output_path = _clean_output_path(file_path)
 
     document = Document(file_path)
     properties = document.core_properties
@@ -111,3 +110,16 @@ def sanitize_docx(file_path):
     document.save(output_path)
 
     return output_path
+
+
+def sanitize_by_type(file_path):
+    extension = Path(file_path).suffix.lower()
+
+    if extension in IMAGE_EXTENSIONS:
+        return sanitize_image(file_path)
+    if extension == ".pdf":
+        return sanitize_pdf(file_path)
+    if extension == ".docx":
+        return sanitize_docx(file_path)
+
+    raise ValueError("Sanitization is not supported for this format.")

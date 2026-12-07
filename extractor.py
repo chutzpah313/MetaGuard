@@ -1,8 +1,10 @@
-
 from pathlib import Path
-from PIL import Image, ExifTags
-from pypdf import PdfReader
+
 from docx import Document
+from PIL import ExifTags, Image
+from pypdf import PdfReader
+
+from config import IMAGE_EXTENSIONS
 
 
 def extract_image_metadata(file_path):
@@ -94,3 +96,15 @@ def extract_docx_metadata(file_path):
 
     return metadata
 
+
+def extract_by_type(file_path):
+    extension = Path(file_path).suffix.lower()
+
+    if extension in IMAGE_EXTENSIONS:
+        return extract_image_metadata(file_path)
+    if extension == ".pdf":
+        return extract_pdf_metadata(file_path)
+    if extension == ".docx":
+        return extract_docx_metadata(file_path)
+
+    raise ValueError("Unsupported file format.")

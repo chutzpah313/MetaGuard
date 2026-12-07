@@ -1,4 +1,3 @@
-
 RISK_WEIGHTS = {
     "Location information": 35,
     "Identity information": 20,

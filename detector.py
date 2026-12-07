@@ -1,4 +1,3 @@
-
 # Metadata fields that may reveal information
 SENSITIVE_FIELDS = {
     "Author": "Identity information",
